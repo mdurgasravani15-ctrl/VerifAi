@@ -1,1 +1,7 @@
 .venv/
+__pycache__/
+*.pkl
+users.json
+history.json
+feedback.json
+user_data/
