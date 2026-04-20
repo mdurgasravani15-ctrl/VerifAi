@@ -1,0 +1,204 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  .dash-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: var(--shadow); }
+  .dash-card-full { grid-column: 1 / -1; }
+  .dash-title { font-family: 'Playfair Display', serif; font-size: 1rem; font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; }
+  .dash-title::after { content:''; flex:1; height:1px; background:var(--border); }
+  .stat-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-bottom: 24px; }
+  .stat-box { background: var(--surface); border: 1.5px solid var(--border); border-radius: 14px; padding: 20px; text-align: center; box-shadow: var(--shadow); }
+  .stat-val { font-family: 'Playfair Display', serif; font-size: 2.2rem; font-weight: 900; }
+  .stat-lbl { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-soft); margin-top: 4px; }
+  .s-total{color:var(--accent);} .s-fake{color:var(--fake);} .s-real{color:var(--real);} .s-conf{color:var(--gold);}
+  canvas { max-height: 260px; }
+  /* Word cloud */
+  .word-cloud { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 0; min-height: 120px; }
+  .word-tag { padding: 4px 12px; border-radius: 20px; cursor: default; font-weight: 600; transition: transform 0.15s; }
+  .word-tag:hover { transform: scale(1.08); }
+  .word-tag.fake-word { background: var(--fake-bg); color: var(--fake); border: 1px solid #fca5a5; }
+  .word-tag.real-word { background: var(--real-bg); color: var(--real); border: 1px solid #86efac; }
+  .wc-tabs { display: flex; gap: 4px; margin-bottom: 14px; }
+  .wc-tab { padding: 6px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; background: transparent; color: var(--ink-soft); }
+  .wc-tab.active.fake { background: var(--fake-bg); color: var(--fake); border-color: #fca5a5; }
+  .wc-tab.active.real { background: var(--real-bg); color: var(--real); border-color: #86efac; }
+  .no-data { text-align:center; color:var(--ink-soft); font-size:0.9rem; padding:40px; }
+  @media (max-width: 640px) { .dash-grid { grid-template-columns: 1fr; } .stat-row { grid-template-columns: repeat(2,1fr); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="section-label">Your Analytics Dashboard</div>
+
+  <!-- Stats -->
+  <div class="stat-row">
+    <div class="stat-box"><div class="stat-val s-total" id="d-total">—</div><div class="stat-lbl">Total Articles</div></div>
+    <div class="stat-box"><div class="stat-val s-fake" id="d-fake">—</div><div class="stat-lbl">Fake Detected</div></div>
+    <div class="stat-box"><div class="stat-val s-real" id="d-real">—</div><div class="stat-lbl">Real Verified</div></div>
+    <div class="stat-box"><div class="stat-val s-conf" id="d-conf">—</div><div class="stat-lbl">Fake Rate</div></div>
+  </div>
+
+  <!-- Charts -->
+  <div class="dash-grid">
+
+    <!-- Line chart: articles per day -->
+    <div class="dash-card">
+      <div class="dash-title">Articles Analyzed Per Day</div>
+      <canvas id="chart-daily"></canvas>
+    </div>
+
+    <!-- Pie chart -->
+    <div class="dash-card">
+      <div class="dash-title">Overall Breakdown</div>
+      <canvas id="chart-pie"></canvas>
+    </div>
+
+    <!-- Confidence trend -->
+    <div class="dash-card">
+      <div class="dash-title">Confidence Trend</div>
+      <canvas id="chart-conf"></canvas>
+    </div>
+
+    <!-- Model usage -->
+    <div class="dash-card">
+      <div class="dash-title">Model Usage</div>
+      <canvas id="chart-model"></canvas>
+    </div>
+
+    <!-- Word cloud full width -->
+    <div class="dash-card dash-card-full">
+      <div class="dash-title">Word Cloud — Top Keywords</div>
+      <div class="wc-tabs">
+        <button class="wc-tab active fake" onclick="switchWC('fake',this)">🔴 Fake Keywords</button>
+        <button class="wc-tab real" onclick="switchWC('real',this)">🟢 Real Keywords</button>
+      </div>
+      <div id="wc-fake" class="word-cloud"></div>
+      <div id="wc-real" class="word-cloud" style="display:none"></div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const chartDefaults = {
+    color: getComputedStyle(document.documentElement).getPropertyValue('--ink-soft').trim(),
+    borderColor: getComputedStyle(document.documentElement).getPropertyValue('--border').trim(),
+  };
+
+  function gridColor() { return getComputedStyle(document.documentElement).getPropertyValue('--border').trim(); }
+  function textColor() { return getComputedStyle(document.documentElement).getPropertyValue('--ink-soft').trim(); }
+
+  function baseOpts(title) {
+    return {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: textColor(), font: { family: 'DM Sans', size: 12 } } }
+      },
+      scales: {
+        x: { ticks: { color: textColor(), font:{family:'DM Sans'} }, grid: { color: gridColor() } },
+        y: { ticks: { color: textColor(), font:{family:'DM Sans'} }, grid: { color: gridColor() } },
+      }
+    };
+  }
+
+  async function loadDashboard() {
+    const res  = await fetch('/dashboard/data');
+    const data = await res.json();
+
+    // Stats
+    document.getElementById('d-total').textContent = data.total || 0;
+    document.getElementById('d-fake').textContent  = data.total_fake || 0;
+    document.getElementById('d-real').textContent  = data.total_real || 0;
+    const fakeRate = data.total ? Math.round(data.total_fake / data.total * 100) : 0;
+    document.getElementById('d-conf').textContent  = fakeRate + '%';
+
+    if (!data.total) {
+      document.querySelectorAll('canvas').forEach(c => {
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = textColor();
+        ctx.font = '14px DM Sans';
+        ctx.textAlign = 'center';
+        ctx.fillText('No data yet — analyze some articles!', c.width/2, c.height/2);
+      });
+      return;
+    }
+
+    // Line chart — daily
+    new Chart(document.getElementById('chart-daily'), {
+      type: 'line',
+      data: {
+        labels: data.chart_labels,
+        datasets: [
+          { label: 'Fake', data: data.chart_fake, borderColor: '#e74c3c', backgroundColor: 'rgba(231,76,60,0.08)', tension: 0.4, fill: true },
+          { label: 'Real', data: data.chart_real, borderColor: '#27ae60', backgroundColor: 'rgba(39,174,96,0.08)', tension: 0.4, fill: true },
+        ]
+      },
+      options: baseOpts()
+    });
+
+    // Pie chart
+    new Chart(document.getElementById('chart-pie'), {
+      type: 'doughnut',
+      data: {
+        labels: ['Fake', 'Real'],
+        datasets: [{ data: [data.total_fake, data.total_real], backgroundColor: ['#e74c3c','#27ae60'], borderColor: ['#c0392b','#0a7c59'], borderWidth: 2 }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: textColor(), font:{family:'DM Sans'} } } }
+      }
+    });
+
+    // Confidence trend
+    new Chart(document.getElementById('chart-conf'), {
+      type: 'line',
+      data: {
+        labels: data.conf_dates,
+        datasets: [{ label: 'Avg Confidence %', data: data.conf_trend, borderColor: '#c9952a', backgroundColor: 'rgba(201,149,42,0.08)', tension: 0.4, fill: true }]
+      },
+      options: baseOpts()
+    });
+
+    // Model usage bar chart
+    const modelLabels = Object.keys(data.model_counts);
+    const modelVals   = Object.values(data.model_counts);
+    new Chart(document.getElementById('chart-model'), {
+      type: 'bar',
+      data: {
+        labels: modelLabels,
+        datasets: [{ label: 'Sessions', data: modelVals, backgroundColor: ['#2d6a9f','#c9952a','#0a7c59','#c0392b'], borderRadius: 6 }]
+      },
+      options: { ...baseOpts(), plugins: { legend: { display: false } } }
+    });
+
+    // Word cloud
+    renderWordCloud(data.fake_words, 'wc-fake', 'fake-word');
+    renderWordCloud(data.real_words, 'wc-real', 'real-word');
+  }
+
+  function renderWordCloud(words, containerId, cls) {
+    const container = document.getElementById(containerId);
+    if (!words.length) { container.innerHTML = '<div class="no-data">Not enough data yet.</div>'; return; }
+    const max = words[0][1];
+    container.innerHTML = words.map(([word, count]) => {
+      const size = 0.75 + (count / max) * 1.1;
+      return `<span class="word-tag ${cls}" style="font-size:${size.toFixed(2)}rem;" title="${count} occurrences">${word}</span>`;
+    }).join('');
+  }
+
+  function switchWC(type, btn) {
+    document.querySelectorAll('.wc-tab').forEach(t => t.classList.remove('active','fake','real'));
+    btn.classList.add('active', type);
+    document.getElementById('wc-fake').style.display = type === 'fake' ? 'flex' : 'none';
+    document.getElementById('wc-real').style.display = type === 'real' ? 'flex' : 'none';
+  }
+
+  loadDashboard();
+</script>
+{% endblock %}

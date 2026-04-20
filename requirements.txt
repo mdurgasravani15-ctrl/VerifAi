@@ -1,0 +1,9 @@
+flask
+flask-login
+scikit-learn
+pandas
+numpy
+requests
+beautifulsoup4
+PyPDF2
+werkzeug

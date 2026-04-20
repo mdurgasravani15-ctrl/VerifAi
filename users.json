@@ -1,0 +1,12 @@
+{
+  "admin": {
+    "password_hash": "scrypt:32768:8:1$w4IrGzWWhy2rCRe4$d4b39b39dd9863c370daee0bdb8375a581a8a38a0d80fbe19c0f29d842f396d54eb0939f84791d01c0286d998a1556ba61983658d5d6cdca4ecbf55e1cbdc1b3",
+    "is_admin": true,
+    "created_at": "20 Apr 2026"
+  },
+  "Sravs": {
+    "password_hash": "scrypt:32768:8:1$jxCSf5wwGkVY1fjt$3242eb05b1062d2f485b503a7803a59ae34dd15b61e3b6d0934925bec3c280e02949ccd11b93c4a115f98fb7cceb443661866da934cc0b4cc88e1cb736f56c96",
+    "is_admin": false,
+    "created_at": "20 Apr 2026"
+  }
+}

@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% block title %}Admin Panel{% endblock %}
+
+{% block head %}
+<style>
+  .admin-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-bottom: 28px; }
+  .admin-stat { background: var(--surface); border: 1.5px solid var(--border); border-radius: 14px; padding: 20px; text-align: center; box-shadow: var(--shadow); }
+  .admin-stat .val { font-family: 'Playfair Display', serif; font-size: 2rem; font-weight: 900; }
+  .admin-stat .lbl { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-soft); margin-top: 4px; }
+  .admin-section { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: var(--shadow); margin-bottom: 24px; }
+  .admin-sec-title { font-family: 'Playfair Display', serif; font-size: 1rem; font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th { text-align: left; padding: 10px 14px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-soft); border-bottom: 2px solid var(--border); }
+  td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  .badge { font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 10px; }
+  .badge-admin { background: #fdf8ee; color: var(--gold); border: 1px solid #f5d98a; }
+  .badge-user  { background: var(--bg); color: var(--ink-soft); border: 1px solid var(--border); }
+  .badge-fake  { background: var(--fake-bg); color: var(--fake); }
+  .badge-real  { background: var(--real-bg); color: var(--real); }
+  .delete-btn { background: var(--fake-bg); color: var(--fake); border: 1px solid #fca5a5; padding: 4px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+  .delete-btn:hover { background: #fee2e2; }
+  .model-row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .model-row:last-child { border-bottom: none; }
+  .model-name { font-weight: 600; font-size: 0.9rem; flex: 1; }
+  .model-acc { font-size: 0.88rem; color: var(--real); font-weight: 700; }
+  .acc-bar-track { flex: 1; background: var(--border); border-radius: 4px; height: 8px; overflow: hidden; }
+  .acc-bar-fill { height: 100%; background: linear-gradient(90deg, #27ae60, #0a7c59); border-radius: 4px; }
+  .retrain-btn { background: var(--ink); color: white; border: none; padding: 10px 22px; border-radius: 10px; font-family: 'DM Sans', sans-serif; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+  [data-theme="dark"] .retrain-btn { background: var(--accent); }
+  .retrain-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .retrain-output { margin-top: 14px; background: var(--bg); border-radius: 10px; padding: 14px; font-family: monospace; font-size: 0.82rem; color: var(--ink-soft); white-space: pre-wrap; display: none; max-height: 200px; overflow-y: auto; }
+  .fb-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .fb-item:last-child { border-bottom: none; }
+  .fb-text { font-size: 0.85rem; color: var(--ink); margin-bottom: 6px; }
+  .fb-meta { display: flex; gap: 10px; align-items: center; font-size: 0.78rem; color: var(--ink-soft); }
+  @media (max-width: 640px) { .admin-grid { grid-template-columns: repeat(2,1fr); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="section-label">Admin Panel</div>
+
+  <!-- Summary Stats -->
+  <div class="admin-grid">
+    <div class="admin-stat"><div class="val" id="a-users" style="color:var(--accent)">—</div><div class="lbl">Total Users</div></div>
+    <div class="admin-stat"><div class="val" id="a-fake" style="color:var(--fake)">—</div><div class="lbl">Fake Detected</div></div>
+    <div class="admin-stat"><div class="val" id="a-real" style="color:var(--real)">—</div><div class="lbl">Real Verified</div></div>
+    <div class="admin-stat"><div class="val" id="a-fb" style="color:var(--gold)">—</div><div class="lbl">Feedback Items</div></div>
+  </div>
+
+  <!-- Users Table -->
+  <div class="admin-section">
+    <div class="admin-sec-title">
+      <span>All Users</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Role</th>
+          <th>Joined</th>
+          <th>Sessions</th>
+          <th>Articles</th>
+          <th>Last Active</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="users-tbody">
+        <tr><td colspan="7" style="text-align:center;color:var(--ink-soft);">Loading...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Models -->
+  <div class="admin-section">
+    <div class="admin-sec-title">
+      <span>Trained Models</span>
+      <button class="retrain-btn" id="retrain-btn" onclick="retrain()">🔄 Retrain All Models</button>
+    </div>
+    <div id="models-list">Loading...</div>
+    <div class="retrain-output" id="retrain-output"></div>
+  </div>
+
+  <!-- Feedback -->
+  <div class="admin-section">
+    <div class="admin-sec-title">Recent User Feedback</div>
+    <div id="feedback-list">Loading...</div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadAdmin() {
+    const res  = await fetch('/admin/data');
+    const data = await res.json();
+
+    // Stats
+    document.getElementById('a-users').textContent = data.total_users;
+    document.getElementById('a-fake').textContent  = data.total_fake;
+    document.getElementById('a-real').textContent  = data.total_real;
+    document.getElementById('a-fb').textContent    = data.feedback_count;
+
+    // Users table
+    const tbody = document.getElementById('users-tbody');
+    tbody.innerHTML = data.user_stats.map(u => `
+      <tr>
+        <td><strong>${u.username}</strong></td>
+        <td><span class="badge ${u.is_admin ? 'badge-admin' : 'badge-user'}">${u.is_admin ? '⚙ Admin' : 'User'}</span></td>
+        <td>${u.created_at}</td>
+        <td>${u.total_sessions}</td>
+        <td>${u.total_analyses}</td>
+        <td style="color:var(--ink-soft);font-size:0.82rem;">${u.last_active}</td>
+        <td>${u.is_admin ? '—' : `<button class="delete-btn" onclick="deleteUser('${u.username}')">Delete</button>`}</td>
+      </tr>`).join('');
+
+    // Models
+    const mlist = document.getElementById('models-list');
+    if (!data.models.length) {
+      mlist.innerHTML = '<div style="color:var(--ink-soft);font-size:0.9rem;">No trained models found. Run train_model.py first.</div>';
+    } else {
+      mlist.innerHTML = data.models.map(m => `
+        <div class="model-row">
+          <div class="model-name">${m.name}</div>
+          <div class="acc-bar-track"><div class="acc-bar-fill" style="width:${m.accuracy}%"></div></div>
+          <div class="model-acc">${m.accuracy}%</div>
+        </div>`).join('');
+    }
+
+    // Feedback
+    const flist = document.getElementById('feedback-list');
+    if (!data.feedback.length) {
+      flist.innerHTML = '<div style="color:var(--ink-soft);font-size:0.9rem;">No feedback submitted yet.</div>';
+    } else {
+      flist.innerHTML = data.feedback.slice().reverse().map(fb => `
+        <div class="fb-item">
+          <div class="fb-text">${fb.text.substring(0,180)}${fb.text.length>180?'…':''}</div>
+          <div class="fb-meta">
+            <span>👤 ${fb.username}</span>
+            <span>Predicted: <strong class="badge badge-${fb.predicted_label.toLowerCase()}">${fb.predicted_label}</strong></span>
+            <span>Corrected to: <strong class="badge badge-${fb.correct_label.toLowerCase()}">${fb.correct_label}</strong></span>
+            <span style="margin-left:auto;">${fb.timestamp}</span>
+          </div>
+        </div>`).join('');
+    }
+  }
+
+  async function deleteUser(username) {
+    if (!confirm(`Delete user "${username}"? This cannot be undone.`)) return;
+    const res = await fetch('/admin/user/delete', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({username})
+    });
+    const data = await res.json();
+    if (data.status === 'deleted') loadAdmin();
+    else alert(data.error || 'Error deleting user.');
+  }
+
+  async function retrain() {
+    const btn = document.getElementById('retrain-btn');
+    const out = document.getElementById('retrain-output');
+    btn.disabled = true;
+    btn.textContent = '⏳ Retraining...';
+    out.style.display = 'block';
+    out.textContent   = 'Starting retraining... this may take a few minutes.\n';
+
+    const res  = await fetch('/admin/retrain', {method:'POST'});
+    const data = await res.json();
+    btn.disabled = false;
+    btn.textContent = '🔄 Retrain All Models';
+    out.textContent = data.output || data.status;
+    loadAdmin();
+  }
+
+  loadAdmin();
+</script>
+{% endblock %}
